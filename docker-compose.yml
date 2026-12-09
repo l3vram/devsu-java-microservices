@@ -1,0 +1,90 @@
+services:
+  customer-db:
+    image: postgres:18-alpine
+    container_name: customer-db
+    environment:
+      POSTGRES_DB: customer_db
+      POSTGRES_USER: customer
+      POSTGRES_PASSWORD: customer
+    ports:
+      - "5433:5432"
+    volumes:
+      - customer-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U customer -d customer_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  account-db:
+    image: postgres:18-alpine
+    container_name: account-db
+    environment:
+      POSTGRES_DB: account_db
+      POSTGRES_USER: account
+      POSTGRES_PASSWORD: account
+    ports:
+      - "5434:5432"
+    volumes:
+      - account-db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U account -d account_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4.3-management-alpine
+    container_name: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: bank
+      RABBITMQ_DEFAULT_PASS: bank
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  customer-service:
+    build: ./customer-service
+    container_name: customer-service
+    environment:
+      SERVER_PORT: 8081
+      DB_URL: jdbc:postgresql://customer-db:5432/customer_db
+      DB_USERNAME: customer
+      DB_PASSWORD: customer
+      RABBITMQ_HOST: rabbitmq
+    ports:
+      - "8081:8081"
+    depends_on:
+      customer-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: on-failure
+
+  account-service:
+    build: ./account-service
+    container_name: account-service
+    environment:
+      SERVER_PORT: 8082
+      DB_URL: jdbc:postgresql://account-db:5432/account_db
+      DB_USERNAME: account
+      DB_PASSWORD: account
+      RABBITMQ_HOST: rabbitmq
+      REPORT_ZONE: America/Argentina/Buenos_Aires
+    ports:
+      - "8082:8082"
+    depends_on:
+      account-db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    restart: on-failure
+
+volumes:
+  customer-db-data:
+  account-db-data:
